@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { formatEventDate } from "@/lib/dates";
 import {
   findDoorTicketsByEmail,
@@ -6,6 +7,8 @@ import {
 } from "@/lib/scan/data";
 import type { TicketStatus } from "@/lib/types";
 import { checkInTicket } from "./actions";
+
+export const instant = false;
 
 const statusCopy: Record<TicketStatus, { label: string; className: string }> = {
   valid: {
@@ -48,6 +51,7 @@ const outcomeCopy = {
 type Outcome = keyof typeof outcomeCopy;
 
 export default async function ScanPage({ searchParams }: PageProps<"/scan">) {
+  await connection();
   const params = await searchParams;
   const email = normalizeLookupEmail(typeof params.email === "string" ? params.email : "");
   const hasSearch = email.length > 0;
