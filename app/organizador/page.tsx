@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { signOut } from "@/app/acceso/actions";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatEventDate } from "@/lib/dates";
@@ -7,6 +8,7 @@ import { logProviderError, providerErrorMessages } from "@/lib/provider-errors";
 import { mapOrganizerEvents } from "@/lib/supabase/mappers";
 import { createClient } from "@/lib/supabase/server";
 import type { EventStatus } from "@/lib/types";
+import { CapacityForm } from "./capacity-form";
 import {
   createEvent,
   createRegistration,
@@ -37,6 +39,7 @@ const statusLabels: Record<EventStatus, string> = {
 };
 
 export default async function OrganizerPage() {
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },
@@ -126,7 +129,7 @@ export default async function OrganizerPage() {
               className={fieldClassName}
               name="max_capacity"
               type="number"
-              min="1"
+              min="0"
               required
             />
           </label>
@@ -247,10 +250,6 @@ export default async function OrganizerPage() {
                       <input className={fieldClassName} name="starts_at" type="datetime-local" defaultValue={event.startsAt.slice(0, 16)} required />
                     </label>
                     <label className="text-sm font-medium text-slate-300">
-                      Aforo total
-                      <input className={fieldClassName} name="max_capacity" type="number" min={allocated || 1} defaultValue={event.maxCapacity} required />
-                    </label>
-                    <label className="text-sm font-medium text-slate-300">
                       Estado
                       <select className={fieldClassName} name="status" defaultValue={event.status}>
                         <option value="draft">Borrador</option>
@@ -266,6 +265,26 @@ export default async function OrganizerPage() {
                     </div>
                   </form>
 
+                  <CapacityForm
+                    eventId={event.id}
+                    eventMaxCapacity={event.maxCapacity}
+                    eventSoldCount={registered}
+                    ticketTypes={event.ticketTypes.map((ticketType) => ({
+                      id: ticketType.id,
+                      name: ticketType.name,
+                      maxCapacity: ticketType.maxCapacity,
+                      soldCount: event.registrations
+                        .filter(
+                          (registration) =>
+                            registration.ticketTypeId === ticketType.id,
+                        )
+                        .reduce(
+                          (sum, registration) => sum + registration.quantity,
+                          0,
+                        ),
+                    }))}
+                  />
+
                   <div className="mt-8 grid gap-8 border-t border-white/10 pt-8 lg:grid-cols-2">
                     <section aria-labelledby={`ticket-types-${event.id}`}>
                       <h4 id={`ticket-types-${event.id}`} className="text-xl font-bold tracking-tight">Tipos de entrada</h4>
@@ -278,7 +297,7 @@ export default async function OrganizerPage() {
                         </label>
                         <label className="text-sm font-medium text-slate-300">
                           Aforo
-                          <input className={fieldClassName} name="max_capacity" type="number" min="1" max={Math.max(1, event.maxCapacity - allocated)} required />
+                          <input className={fieldClassName} name="max_capacity" type="number" min="0" max={Math.max(0, event.maxCapacity - allocated)} required />
                         </label>
                         <div className="sm:col-span-2">
                           <button type="submit" className={primaryButtonClassName}>Agregar tipo</button>
@@ -290,17 +309,13 @@ export default async function OrganizerPage() {
                       ) : (
                         <div className="mt-5 grid gap-4">
                           {event.ticketTypes.map((ticketType) => (
-                            <form action={updateTicketType} className="grid gap-4 rounded-2xl border border-white/10 bg-white/5 p-5 sm:grid-cols-2" key={ticketType.id}>
+                            <form action={updateTicketType} className="grid gap-4 rounded-2xl border border-white/10 bg-white/5 p-5" key={ticketType.id}>
                               <input type="hidden" name="ticket_type_id" value={ticketType.id} />
                               <label className="text-sm font-medium text-slate-300">
                                 Nombre
                                 <input className={fieldClassName} name="name" defaultValue={ticketType.name} required />
                               </label>
-                              <label className="text-sm font-medium text-slate-300">
-                                Aforo
-                                <input className={fieldClassName} name="max_capacity" type="number" min="1" defaultValue={ticketType.maxCapacity} required />
-                              </label>
-                              <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                              <div className="flex flex-wrap items-center gap-3">
                                 <button type="submit" className={secondaryButtonClassName}>Guardar</button>
                                 <button formAction={deleteTicketType} className={destructiveButtonClassName}>Eliminar</button>
                               </div>

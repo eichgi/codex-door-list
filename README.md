@@ -12,6 +12,10 @@ La migración aplica RLS: una persona autenticada sólo puede consultar y modifi
 
 La suma de aforos de los tipos de entrada no puede superar el aforo del evento. Esta regla se aplica en la interfaz y mediante triggers en PostgreSQL, incluso ante solicitudes simultáneas. Tampoco se permiten ventas que excedan el aforo de su tipo de entrada.
 
+El aforo de un evento y el cupo estricto de cada tipo de entrada nunca pueden quedar por debajo de la suma vigente de `registrations.quantity`. El límite exacto vendido sí es válido y el valor cero se permite cuando no hay entradas consumiéndolo. Un evento solo puede pasar a `published` si al menos un tipo conserva disponibilidad positiva; vender la última unidad después de publicarlo no cambia su estado.
+
+El panel guarda el aforo y todos los cupos mediante la RPC autenticada `update_event_capacity_limits`. La operación valida el estado final completo, bloquea los tipos en orden UUID y después el evento, y revierte todos los cambios si algún límite es inválido. Los triggers conservan la misma defensa para DML directo autorizado. Un rechazo por piso vendido usa SQLSTATE `P2001` y un detalle JSON estructurado, que la aplicación transforma en mensajes controlados en español.
+
 Cada evento publicado y vigente tiene una página pública en `/eventos/{id}/registro`. El registro no requiere sesión, acepta eventos durante todo el día de su fecha y vuelve a validar tanto la vigencia como el cupo dentro de una transacción antes de guardar los datos del asistente. Un mismo correo solo puede registrarse una vez por evento, aunque seleccione otro tipo de entrada.
 
 Cada registro confirmado emite una única entrada con estado `valid`, `used` o `revoked`. Su página se encuentra en `/entradas/{codigo}` y solo puede consultarse con el código aleatorio completo de 256 bits; no existe un catálogo público de entradas.
@@ -28,6 +32,27 @@ npm run test:e2e
 ```
 
 Por defecto Playwright levanta la aplicación local en `http://127.0.0.1:3000`. Para probar un despliegue existente, define `E2E_BASE_URL`; en ese caso no se inicia un servidor local. La prueba elimina el evento que crea al finalizar.
+
+## Validación de capacidad
+
+Con Docker activo, reconstruye la base local y ejecuta las capas de contrato, unidad y concurrencia:
+
+```bash
+npx supabase db reset
+npm run test:db
+npm run test:unit
+npm run test:capacity-concurrency
+```
+
+La prueba de concurrencia usa por defecto la base local en `127.0.0.1:54322`; define `SUPABASE_DB_URL` para otra base aislada. Ejecuta 100 carreras de reducción contra inscripción para el aforo global y otras 100 para el cupo de tipo.
+
+Los recorridos enfocados del panel requieren `E2E_ORGANIZER_EMAIL` y `E2E_ORGANIZER_PASSWORD`:
+
+```bash
+npm run test:e2e -- e2e/event-capacity-floor.spec.ts e2e/ticket-type-capacity-floor.spec.ts e2e/composite-capacity-floor.spec.ts
+```
+
+No ejecutes SQL suelto para instalar esta funcionalidad: el cambio completo vive en la migración versionada `supabase/migrations/20261124120000_enforce_capacity_floor_rules.sql`.
 
 ## Getting Started
 
